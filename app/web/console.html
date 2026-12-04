@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Оплачено? — Веб-консоль</title>
+<style>
+  :root { --bg: #0f172a; --surface: #1e293b; --border: #334155; --text: #e2e8f0; --accent: #3b82f6; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  h1 { font-size: 1.5rem; margin-bottom: 20px; }
+  h2 { font-size: 1.1rem; margin: 20px 0 10px; color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 4px; }
+  input, textarea, select { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 0.95rem; margin-bottom: 12px; }
+  textarea { resize: vertical; min-height: 60px; }
+  button { background: var(--accent); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: var(--border); }
+  button.approve { background: var(--ok); }
+  button.reject { background: var(--err); }
+  .result { background: var(--bg); border-radius: 6px; padding: 12px; margin-top: 8px; font-size: 0.9rem; white-space: pre-wrap; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-right: 6px; }
+  .tag.ok { background: #166534; color: #bbf7d0; }
+  .tag.err { background: #7f1d1d; color: #fecaca; }
+  .tag.warn { background: #78350f; color: #fde68a; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>🔍 Оплачено? — ИИ-оператор</h1>
+
+<!-- Детектив -->
+<div class="card">
+  <h2>🕵️ Детектив</h2>
+  <label>Имя клиента</label>
+  <input id="det-client" placeholder="Анна">
+  <label>Описание проблемы</label>
+  <textarea id="det-query" placeholder="Анна пишет, что вчера оплатила 2 400 ₽, а доступа нет"></textarea>
+  <button onclick="runDetective()">Найти платёж</button>
+  <div id="det-result" class="result" style="display:none"></div>
+</div>
+
+<div class="grid">
+  <!-- Safety -->
+  <div class="card">
+    <h2>🛡️ Safety-проверка</h2>
+    <label>Сумма (₽)</label>
+    <input id="saf-amount" type="number" placeholder="2400">
+    <label>Описание</label>
+    <input id="saf-desc" placeholder="Оплата подписки — Базовый">
+    <label>Тариф</label>
+    <input id="saf-tariff" placeholder="Базовый">
+    <button onclick="runSafety()">Проверить</button>
+    <div id="saf-result" class="result" style="display:none"></div>
+  </div>
+
+  <!-- Продления -->
+  <div class="card">
+    <h2>🔄 Продления</h2>
+    <button onclick="runRenewals()">Обработать продления</button>
+    <div id="ren-result" class="result" style="display:none"></div>
+  </div>
+</div>
+
+<!-- Журнал -->
+<div class="card">
+  <h2>📋 Журнал действий</h2>
+  <div id="log-entries"></div>
+</div>
+
+<script>
+const API = '/api';
+
+async function runDetective() {
+  const client = document.getElementById('det-client').value;
+  const query = document.getElementById('det-query').value;
+  if (!client || !query) return alert('Заполните оба поля');
+
+  const res = await fetch(`${API}/detective`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({client_name: client, query}),
+  });
+  const data = await res.json();
+  showResult('det-result', {found: data.found, matches: data.matches, diagnosis: data.diagnosis, action: data.suggested_action});
+}
+
+async function runSafety() {
+  const amount = parseFloat(document.getElementById('saf-amount').value);
+  const desc = document.getElementById('saf-desc').value;
+  const tariff = document.getElementById('saf-tariff').value || null;
+  if (!amount || !desc) return alert('Заполните сумму и описание');
+
+  const res = await fetch(`${API}/safety/invoice`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({amount, description: desc, tariff_name: tariff}),
+  });
+  const data = await res.json();
+  showResult('saf-result', data);
+}
+
+async function runRenewals() {
+  const res = await fetch(`${API}/renewals/process`, {method: 'POST'});
+  const data = await res.json();
+  showResult('ren-result', data);
+}
+
+function showResult(id, data) {
+  const el = document.getElementById(id);
+  el.style.display = 'block';
+
+  let html = '';
+  if (data.found !== undefined) {
+    html += `<span class="tag ${data.found ? 'ok' : 'err'}">${data.found ? 'Найдено' : 'Не найдено'}</span>\n`;
+  }
+  if (data.passed !== undefined) {
+    html += `<span class="tag ${data.passed ? 'ok' : 'err'}">${data.passed ? 'Прошло' : 'Не прошло'}</span>\n`;
+  }
+  if (data.issues && data.issues.length) {
+    html += data.issues.map(i => `⚠️ ${i}`).join('\n');
+  }
+  if (data.diagnosis) {
+    html += `\n${data.diagnosis}\n`;
+  }
+  if (data.suggested_action || data.action) {
+    html += `\n💡 ${data.suggested_action || data.action}\n`;
+  }
+  if (data.matches) {
+    data.matches.forEach(m => {
+      html += `\nПлатёж: ${m.payment_id} | ${m.amount} ₽ | ${m.status}\n`;
+    });
+  }
+  if (data.processed !== undefined) {
+    html += `Обработано: ${data.processed}\n`;
+  }
+  if (data.requires_approval) {
+    html += `\n⏳ Требует подтверждения оператора`;
+  }
+
+  el.textContent = html;
+}
+</script>
+</body>
+</html>

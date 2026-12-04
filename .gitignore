@@ -1,0 +1,17 @@
+docker-compose.yml
+Dockerfile
+requirements.txt
+.env
+*.pyc
+__pycache__/
+*.egg-info/
+dist/
+build/
+.eggs/
+*.whl
+.venv/
+venv/
+env/
+.db
+data/
+*.log

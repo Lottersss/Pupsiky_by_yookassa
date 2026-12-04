@@ -1,0 +1,30 @@
+# Пример конфига для mock-режима
+name: "Тестовый магазин"
+token: "test-token-mock"
+mcp_mode: "mock"
+
+catalog:
+  - name: "Базовый"
+    amount: 2400.00
+  - name: "Продвинутый"
+    amount: 4900.00
+  - name: "Премиум"
+    amount: 9900.00
+
+llm:
+  model: "GigaChat"
+  api_key: ""
+  credentials: ""
+  verify_ssl_certs: true
+
+safety:
+  max_single_invoice_amount: 100000.0
+  max_daily_reminders_per_client: 3
+  quiet_hours_start: "22:00"
+  quiet_hours_end: "08:00"
+  require_approval_above: 50000.0
+
+scheduler:
+  enabled: true
+  check_interval_seconds: 300
+  reminder_template: "Напоминаем, что у вас неоплаченный счёт. Перейдите по ссылке для оплаты: {payment_link}"
