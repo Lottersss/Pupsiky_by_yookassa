@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.config import ClientConfig
@@ -97,7 +97,7 @@ class SafetyChecker:
         return None
 
     def _is_duplicate(self, description: str) -> bool:
-        cutoff = (datetime.now() - __import__('datetime').timedelta(minutes=5)).isoformat()
+        cutoff = (datetime.now() - timedelta(minutes=5)).isoformat()
         return False
 
     def _count_today_reminders(self, client_name: str) -> int:

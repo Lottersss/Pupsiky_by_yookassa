@@ -140,6 +140,12 @@ async def send_remind(invoice_id: str, tone: str = "polite"):
     return result
 
 
+@app.post("/api/renewals/retry/{payment_id}")
+async def retry_payment(payment_id: str):
+    result = await renewals.handle_payment_failure(payment_id)
+    return result
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "mode": config.mcp_mode}
