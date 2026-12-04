@@ -13,8 +13,6 @@ logger = logging.getLogger(__name__)
 
 
 class LLMConfig(BaseModel):
-    """Параметры вызова языковой модели."""
-
     model: str = "GigaChat"
     api_key: str = ""
     credentials: str = ""
@@ -23,8 +21,6 @@ class LLMConfig(BaseModel):
 
 
 class SafetyConfig(BaseModel):
-    """Пороги safety-слоя."""
-
     max_single_invoice_amount: float = 100_000.0
     max_daily_reminders_per_client: int = 3
     quiet_hours_start: str = "22:00"
@@ -33,8 +29,6 @@ class SafetyConfig(BaseModel):
 
 
 class SchedulerConfig(BaseModel):
-    """Параметры планировщика напоминаний."""
-
     enabled: bool = True
     check_interval_seconds: int = 300
     reminder_template: str = (
@@ -44,8 +38,6 @@ class SchedulerConfig(BaseModel):
 
 
 class ClientConfig(BaseModel):
-    """Полный конфиг одного магазина."""
-
     name: str
     token: str
     subaccount_id: str | None = None
@@ -53,11 +45,10 @@ class ClientConfig(BaseModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
-    mcp_mode: str = "mock"  # mock | production
+    mcp_mode: str = "mock"
 
 
 def load_config(path: str | Path) -> ClientConfig:
-    """Загрузить и валидировать YAML-конфиг."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Config not found: {path}")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,6 @@ def _get_conn() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Создать таблицы, если не существуют."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = _get_conn()
     try:
@@ -60,6 +59,12 @@ def init_db() -> None:
                 next_due_date TEXT,
                 status TEXT NOT NULL DEFAULT 'active'
             );
+
+            INSERT OR IGNORE INTO subscriptions (client_name, tariff_name, amount, next_due_date, status)
+            VALUES
+                ('Анна', 'Базовый', 2400.0, datetime('now', '-1 day'), 'active'),
+                ('Борис', 'Продвинутый', 4900.0, datetime('now', '-2 hours'), 'active'),
+                ('Виктория', 'Базовый', 2400.0, datetime('now', '-3 days'), 'active');
         """)
         conn.commit()
     finally:
@@ -67,7 +72,6 @@ def init_db() -> None:
 
 
 def get_due_subscriptions() -> list[dict[str, Any]]:
-    """Загрузить подписки с next_due_date <= now."""
     conn = _get_conn()
     try:
         now = datetime.now().isoformat()
@@ -81,10 +85,9 @@ def get_due_subscriptions() -> list[dict[str, Any]]:
 
 
 def get_reminders_count_for_client(client_name: str) -> int:
-    """Считать количество напоминаний за последние 30 дней."""
     conn = _get_conn()
     try:
-        cutoff = (datetime.now().replace(day=1) - __import__('datetime').timedelta(days=1)).isoformat()
+        cutoff = (datetime.now() - timedelta(days=30)).isoformat()
         rows = conn.execute(
             """SELECT COUNT(*) as cnt FROM reminders r
                JOIN invoices i ON r.invoice_id = i.id
@@ -97,7 +100,6 @@ def get_reminders_count_for_client(client_name: str) -> int:
 
 
 def log_action(action: str, details: str, requires_approval: bool = False) -> int:
-    """Добавить запись в журнал действий. Возвращает id."""
     conn = _get_conn()
     try:
         ts = datetime.now().isoformat()
@@ -112,7 +114,6 @@ def log_action(action: str, details: str, requires_approval: bool = False) -> in
 
 
 def log_reminder(invoice_id: int, tone: str) -> int:
-    """Добавить запись о напоминании. Возвращает id."""
     conn = _get_conn()
     try:
         ts = datetime.now().isoformat()

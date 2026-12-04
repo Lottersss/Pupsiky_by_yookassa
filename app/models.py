@@ -9,8 +9,6 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
-# ── Enums ──────────────────────────────────────────────────────────
-
 class InvoiceStatus(str, Enum):
     pending = "pending"
     paid = "paid"
@@ -34,29 +32,19 @@ class ActionKind(str, Enum):
     debt_written_off = "debt_written_off"
 
 
-# ── Request models ─────────────────────────────────────────────────
-
 class DetectiveQuery(BaseModel):
-    """Запрос модуля «Детектив»: клиент пишет, почему нет доступа."""
-
     query: str = Field(..., description="Свободный текст обращения клиента")
     client_name: str = Field(..., description="Имя/логин клиента")
 
 
 class CreateInvoiceRequest(BaseModel):
-    """Ручное создание счёта через веб-консоль."""
-
     client_name: str
     amount: float
     description: str
     tariff_name: Optional[str] = None
 
 
-# ── Response models ────────────────────────────────────────────────
-
 class PaymentMatch(BaseModel):
-    """Результат поиска платежа детективом."""
-
     payment_id: str | None = None
     amount: float | None = None
     status: str | None = None
@@ -67,8 +55,6 @@ class PaymentMatch(BaseModel):
 
 
 class InvoiceDetail(BaseModel):
-    """Детали счёта."""
-
     id: int
     yookassa_invoice_id: str
     client_name: str
@@ -79,8 +65,6 @@ class InvoiceDetail(BaseModel):
 
 
 class ReminderLog(BaseModel):
-    """Запись о напоминании."""
-
     id: int
     invoice_id: int
     sent_at: str
@@ -88,8 +72,6 @@ class ReminderLog(BaseModel):
 
 
 class ActionEntry(BaseModel):
-    """Запись в журнале действий."""
-
     id: int
     timestamp: str
     action: ActionKind
@@ -98,8 +80,6 @@ class ActionEntry(BaseModel):
 
 
 class DetectiveResponse(BaseModel):
-    """Ответ детектива."""
-
     found: bool
     matches: list[PaymentMatch]
     diagnosis: str
@@ -107,8 +87,6 @@ class DetectiveResponse(BaseModel):
 
 
 class SafetyCheckResult(BaseModel):
-    """Результат проверки safety-слоем."""
-
     passed: bool
     issues: list[str] = Field(default_factory=list)
     requires_approval: bool = False

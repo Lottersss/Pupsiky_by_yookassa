@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.config import ClientConfig
-from app.database import get_due_subscriptions, get_reminders_count_for_client, log_action, log_reminder
+from app.database import get_due_subscriptions, get_reminders_count_for_client, log_action
 from app.llm.gigachat import GigaChatAdapter
 from app.mcp.adapter import MCPAdapter
 from app.safety.checker import SafetyChecker
@@ -16,19 +17,18 @@ from app.models import ActionKind
 
 logger = logging.getLogger(__name__)
 
-# Промпт для выбора тона напоминания
-TONE_SYSTEM_PROMPT = """Ты — менеджер по работе с клиентами.
-Определи тон напоминания об оплате на основе контекста.
-Верни JSON: {"tone": "polite"|"firm"|"urgent", "message": "текст напоминания"}
-Критерии:
-- polite: первая рассылка, клиент обычно платит вовремя
-- firm: напоминание второе, прошло более 3 дней
-- urgent: напоминание третье, счёт просрочен, клиент часто задерживает"""
+TONE_SYSTEM_PROMPT = (
+    "Ты — менеджер по работе с клиентами.\n"
+    "Определи тон напоминания об оплате на основе контекста.\n"
+    "Верни JSON: {\"tone\": \"polite\"|\"firm\"|\"urgent\", \"message\": \"текст напоминания\"}\n"
+    "Критерии:\n"
+    "- polite: первая рассылка, клиент обычно платит вовремя\n"
+    "- firm: напоминание второе, прошло более 3 дней\n"
+    "- urgent: напоминание третье, счёт просрочен, клиент часто задерживает"
+)
 
 
 class RenewalsAgent:
-    """Агент «Продления»: выставляет счета и напоминает."""
-
     def __init__(
         self,
         mcp: MCPAdapter,
@@ -49,30 +49,19 @@ class RenewalsAgent:
         )
 
     async def process_due_subscriptions(self) -> dict[str, Any]:
-        """Обработать подписки с истекающим сроком из БД."""
         subscriptions = get_due_subscriptions()
-
         if not subscriptions:
             return {"processed": 0, "results": [], "message": "Нет подписок с истекающим сроком"}
 
-        results = []
-        for sub in subscriptions:
-            result = await self._process_one(sub)
-            results.append(result)
-
+        results = [await self._process_one(sub) for sub in subscriptions]
         return {"processed": len(results), "results": results}
 
     async def handle_payment_failure(self, payment_id: str) -> dict[str, Any]:
-        """Обработать неудачный платёж: выставить новый счёт."""
-        # 1. Получить информацию о платеже
         payment = await self._mcp.get_payment(payment_id)
-
-        # 2. Создать новый счёт
         amount_str = payment.get("amount", {}).get("value", "0")
         description = payment.get("description", "Продление")
-
-        # 3. Проверить через safety-слой
         tariff = payment.get("metadata", {}).get("tariff_name")
+
         safety = await self._safety.check_invoice(
             amount=float(amount_str),
             description=description,
@@ -114,11 +103,11 @@ class RenewalsAgent:
         invoice_id: str,
         tone: str = "polite",
     ) -> dict[str, Any]:
-        """Отправить напоминание об оплате с LLM-выбором тона."""
         invoice = await self._mcp.get_invoice(invoice_id)
         client_name = invoice.get("metadata", {}).get("client_name", "клиент")
 
-        # LLM определяет тон и формирует текст
+        template = self._config.scheduler.reminder_template
+
         if self._llm.is_ready:
             try:
                 amount = invoice.get("amount", {}).get("value", "0")
@@ -135,14 +124,14 @@ class RenewalsAgent:
                     {"role": "user", "content": user_prompt},
                 ]
                 raw = self._llm.chat(messages, temperature=0.5, max_tokens=200)
-                import json
                 llm_data = json.loads(raw)
+                llm_message = llm_data.get("message")
+                if llm_message:
+                    template = llm_message
                 tone = llm_data.get("tone", tone)
-                template = llm_data.get("message", template)
             except Exception as e:
-                logger.warning("LLM выбор тона не удалась, используем fallback: %s", e)
+                logger.warning("LLM выбор тона не удалась: %s", e)
 
-        # Проверка safety
         safety = await self._safety.check_reminder(client_name, tone)
         action_id = self._approval.log_action(
             ActionKind.reminder_sent,
@@ -157,9 +146,7 @@ class RenewalsAgent:
                 "issues": safety.issues,
             }
 
-        template = self._config.scheduler.reminder_template
         message = template.format(payment_link=invoice.get("payment_url", ""))
-
         self._approval.log_action(
             ActionKind.reminder_sent,
             f"Напоминание отправлено: {message}",
@@ -172,7 +159,6 @@ class RenewalsAgent:
         }
 
     def _calc_days_overdue(self, invoice: dict[str, Any]) -> int:
-        """Вычислить дни просрочки счёта."""
         created = invoice.get("created_at", "")
         if not created:
             return 0
@@ -183,18 +169,13 @@ class RenewalsAgent:
             return 0
 
     def _get_reminder_count(self, client_name: str) -> int:
-        """Считать количество отправленных напоминаний для клиента."""
         return get_reminders_count_for_client(client_name)
 
-    # ── Internal ───────────────────────────────────────────────────
-
     async def _process_one(self, sub: dict[str, Any]) -> dict[str, Any]:
-        """Обработать одну подписку: выставить счёт, проверить safety, отправить."""
         client_name = sub["client_name"]
         tariff_name = sub["tariff_name"]
         amount = sub["amount"]
 
-        # 1. Safety-проверка
         safety = await self._safety.check_invoice(
             amount=amount,
             description=f"Продление — {tariff_name}",
@@ -215,20 +196,17 @@ class RenewalsAgent:
                 "issues": safety.issues,
             }
 
-        # 2. Выставить счёт через MCP
         invoice = await self._mcp.create_invoice(
             amount=amount,
             description=f"Продление — {tariff_name} — {client_name}",
             metadata={"client_name": client_name, "tariff_name": tariff_name},
         )
 
-        # 3. Записать в БД
         log_action(
             ActionKind.invoice_created.value,
             f"Счёт {invoice['id']} для {client_name}",
         )
 
-        # 4. Отправить напоминание (LLM выберет тон)
         reminder_result = await self.send_reminder(invoice["id"], tone="polite")
 
         return {
@@ -238,7 +216,3 @@ class RenewalsAgent:
             "payment_url": invoice.get("payment_url"),
             "reminder": reminder_result,
         }
-
-    def _load_due_subscriptions(self) -> list[dict[str, Any]]:
-        """Загрузить подписки с истекающим сроком из БД."""
-        return get_due_subscriptions()
