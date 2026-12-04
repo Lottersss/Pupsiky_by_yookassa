@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -60,5 +62,65 @@ def init_db() -> None:
             );
         """)
         conn.commit()
+    finally:
+        conn.close()
+
+
+def get_due_subscriptions() -> list[dict[str, Any]]:
+    """Загрузить подписки с next_due_date <= now."""
+    conn = _get_conn()
+    try:
+        now = datetime.now().isoformat()
+        rows = conn.execute(
+            "SELECT * FROM subscriptions WHERE status = 'active' AND next_due_date <= ? ORDER BY next_due_date",
+            (now,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_reminders_count_for_client(client_name: str) -> int:
+    """Считать количество напоминаний за последние 30 дней."""
+    conn = _get_conn()
+    try:
+        cutoff = (datetime.now().replace(day=1) - __import__('datetime').timedelta(days=1)).isoformat()
+        rows = conn.execute(
+            """SELECT COUNT(*) as cnt FROM reminders r
+               JOIN invoices i ON r.invoice_id = i.id
+               WHERE i.client_name = ? AND r.sent_at >= ?""",
+            (client_name, cutoff),
+        ).fetchone()
+        return rows["cnt"] if rows else 0
+    finally:
+        conn.close()
+
+
+def log_action(action: str, details: str, requires_approval: bool = False) -> int:
+    """Добавить запись в журнал действий. Возвращает id."""
+    conn = _get_conn()
+    try:
+        ts = datetime.now().isoformat()
+        cur = conn.execute(
+            "INSERT INTO action_log (timestamp, action, details, requires_approval) VALUES (?, ?, ?, ?)",
+            (ts, action, details, 1 if requires_approval else 0),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def log_reminder(invoice_id: int, tone: str) -> int:
+    """Добавить запись о напоминании. Возвращает id."""
+    conn = _get_conn()
+    try:
+        ts = datetime.now().isoformat()
+        cur = conn.execute(
+            "INSERT INTO reminders (invoice_id, sent_at, tone) VALUES (?, ?, ?)",
+            (invoice_id, ts, tone),
+        )
+        conn.commit()
+        return cur.lastrowid
     finally:
         conn.close()

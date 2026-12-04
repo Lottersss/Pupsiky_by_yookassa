@@ -7,25 +7,31 @@
 <style>
   :root { --bg: #0f172a; --surface: #1e293b; --border: #334155; --text: #e2e8f0; --accent: #3b82f6; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; max-width: 1200px; margin: 0 auto; }
   h1 { font-size: 1.5rem; margin-bottom: 20px; }
   h2 { font-size: 1.1rem; margin: 20px 0 10px; color: var(--accent); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
   label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 4px; }
   input, textarea, select { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 0.95rem; margin-bottom: 12px; }
   textarea { resize: vertical; min-height: 60px; }
-  button { background: var(--accent); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; }
+  button { background: var(--accent); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; margin-right: 8px; margin-bottom: 4px; }
   button:hover { opacity: 0.9; }
   button.secondary { background: var(--border); }
   button.approve { background: var(--ok); }
   button.reject { background: var(--err); }
-  .result { background: var(--bg); border-radius: 6px; padding: 12px; margin-top: 8px; font-size: 0.9rem; white-space: pre-wrap; }
+  .result { background: var(--bg); border-radius: 6px; padding: 12px; margin-top: 8px; font-size: 0.9rem; white-space: pre-wrap; max-height: 400px; overflow-y: auto; }
   .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-right: 6px; }
   .tag.ok { background: #166534; color: #bbf7d0; }
   .tag.err { background: #7f1d1d; color: #fecaca; }
   .tag.warn { background: #78350f; color: #fde68a; }
+  .tag.info { background: #1e3a5f; color: #93c5fd; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+  .log-entry { padding: 8px; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+  .log-entry:last-child { border-bottom: none; }
+  .log-time { color: #64748b; font-size: 0.8rem; }
+  .pending-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .pending-item { background: var(--bg); border: 1px solid var(--warn); border-radius: 6px; padding: 8px 12px; font-size: 0.85rem; }
 </style>
 </head>
 <body>
@@ -61,14 +67,23 @@
   <div class="card">
     <h2>🔄 Продления</h2>
     <button onclick="runRenewals()">Обработать продления</button>
+    <button class="secondary" onclick="runCreateInvoice()">Создать счёт вручную</button>
+    <div id="saf-create" class="result" style="display:none"></div>
     <div id="ren-result" class="result" style="display:none"></div>
   </div>
+</div>
+
+<!-- Pending approvals -->
+<div class="card" id="pending-card" style="display:none">
+  <h2>⏳ Ожидают подтверждения</h2>
+  <div id="pending-actions"></div>
 </div>
 
 <!-- Журнал -->
 <div class="card">
   <h2>📋 Журнал действий</h2>
-  <div id="log-entries"></div>
+  <button class="secondary" onclick="loadLog()">Обновить</button>
+  <div id="log-entries" style="max-height: 300px; overflow-y: auto;"></div>
 </div>
 
 <script>
@@ -103,10 +118,43 @@ async function runSafety() {
   showResult('saf-result', data);
 }
 
+async function runCreateInvoice() {
+  const amount = parseFloat(prompt('Сумма (₽):'));
+  if (!amount) return;
+  const desc = prompt('Описание:', 'Оплата подписки');
+  const tariff = prompt('Тариф:', 'Базовый');
+  if (!desc) return;
+
+  const res = await fetch(`${API}/safety/invoice`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({amount, description: desc, tariff_name: tariff}),
+  });
+  const data = await res.json();
+  showResult('saf-create', data);
+}
+
 async function runRenewals() {
   const res = await fetch(`${API}/renewals/process`, {method: 'POST'});
   const data = await res.json();
   showResult('ren-result', data);
+}
+
+async function loadLog() {
+  // Для mock-режима показываем последние действия из localStorage
+  const entries = JSON.parse(localStorage.getItem('opladeno_log') || '[]');
+  const el = document.getElementById('log-entries');
+  if (!entries.length) {
+    el.innerHTML = '<p style="color:#64748b">Журнал пуст. Действия появятся после запуска агентов.</p>';
+    return;
+  }
+  el.innerHTML = entries.map(e => `
+    <div class="log-entry">
+      <span class="log-time">${e.timestamp}</span>
+      <span class="tag ${e.requires_approval ? 'warn' : 'ok'}">${e.action}</span>
+      ${e.details || ''}
+    </div>
+  `).join('');
 }
 
 function showResult(id, data) {
@@ -120,6 +168,9 @@ function showResult(id, data) {
   if (data.passed !== undefined) {
     html += `<span class="tag ${data.passed ? 'ok' : 'err'}">${data.passed ? 'Прошло' : 'Не прошло'}</span>\n`;
   }
+  if (data.processed !== undefined) {
+    html += `Обработано: ${data.processed}\n`;
+  }
   if (data.issues && data.issues.length) {
     html += data.issues.map(i => `⚠️ ${i}`).join('\n');
   }
@@ -131,18 +182,61 @@ function showResult(id, data) {
   }
   if (data.matches) {
     data.matches.forEach(m => {
-      html += `\nПлатёж: ${m.payment_id} | ${m.amount} ₽ | ${m.status}\n`;
+      html += `\n📄 Платёж: ${m.payment_id || 'N/A'} | ${m.amount} ₽ | ${m.status || 'N/A'}\n`;
     });
   }
-  if (data.processed !== undefined) {
-    html += `Обработано: ${data.processed}\n`;
+  if (data.invoice_id) {
+    html += `\n📄 Счёт: ${data.invoice_id}\n`;
+    if (data.payment_url) {
+      html += `🔗 ${data.payment_url}\n`;
+    }
   }
   if (data.requires_approval) {
     html += `\n⏳ Требует подтверждения оператора`;
+    showPending(data);
+  }
+  if (data.results) {
+    data.results.forEach(r => {
+      html += `\n👤 ${r.client} | ${r.tariff} | ${r.status}\n`;
+      if (r.invoice_id) html += `📄 Счёт: ${r.invoice_id}\n`;
+    });
   }
 
   el.textContent = html;
 }
+
+function showPending(data) {
+  // Показываем pending-действия
+  const card = document.getElementById('pending-card');
+  const container = document.getElementById('pending-actions');
+  card.style.display = 'block';
+
+  const actionId = data.action_id || data.results?.[0]?.action_id;
+  if (!actionId) return;
+
+  container.innerHTML = `
+    <div class="pending-item">
+      <strong>${data.issues?.[0] || 'Действие требует подтверждения'}</strong>
+      <div class="pending-actions">
+        <button class="approve" onclick="doApprove('${actionId}')">✅ Подтвердить</button>
+        <button class="reject" onclick="doReject('${actionId}')">❌ Отклонить</button>
+      </div>
+    </div>
+  `;
+}
+
+async function doApprove(actionId) {
+  await fetch(`${API}/approve/${actionId}?operator=operator1`);
+  document.getElementById('pending-card').style.display = 'none';
+}
+
+async function doReject(actionId) {
+  await fetch(`${API}/reject/${actionId}?operator=operator1&reason=Ручная проверка`);
+  document.getElementById('pending-card').style.display = 'none';
+}
+
+// Инициализация: загружаем журнал
+loadLog();
 </script>
 </body>
 </html>
