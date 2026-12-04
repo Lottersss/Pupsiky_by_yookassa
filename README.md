@@ -1,4 +1,4 @@
-# Оплачено? — ИИ-оператор платёжных обращений и дебиторки
+# Оплачено ли? — ИИ-оператор платёжных обращений и дебиторки
 
 **Трек 2. Интегратор: «Создайте ИИ-решение для клиентов»**
 
@@ -50,32 +50,7 @@
 
 Все инструменты доступны в боевом MCP.
 
-## Установка
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python -m app.main
-```
-
-Или через Docker:
-
-```bash
-docker compose up --build
-```
-
-## Запуск
-
-Сервер доступен по `http://localhost:8000` — веб-консоль оператора.
-API-документация: `http://localhost:8000/docs`
-
-## Тесты
-
-```bash
-source .venv/bin/activate
-python tests/test_safety.py
-```
 
 ## Подключение нового клиента
 
