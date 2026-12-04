@@ -1,6 +1,3 @@
-docker-compose.yml
-Dockerfile
-requirements.txt
 .env
 *.pyc
 __pycache__/
