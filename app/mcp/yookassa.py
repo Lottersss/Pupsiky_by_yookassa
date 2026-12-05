@@ -11,13 +11,10 @@ from app.mcp.adapter import MCPAdapter
 
 logger = logging.getLogger(__name__)
 
-# Базовый URL хакатонного MCP
 MCP_BASE_URL = "https://mcp-hack.yookassa.ru/mcp"
 
 
 class YooKassaMCPAdapter(MCPAdapter):
-    """Адаптер к реальному ЮKassa MCP серверу."""
-
     def __init__(self, token: str, subaccount_id: str | None = None) -> None:
         self._token = token
         self._subaccount_id = subaccount_id
@@ -30,16 +27,15 @@ class YooKassaMCPAdapter(MCPAdapter):
             timeout=30.0,
         )
 
-    def _call_tool(self, tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
-        """Вызвать инструмент MCP через HTTP POST."""
-        # MCP-сервер хакатона ожидает POST /tools/{tool_name} с параметрами в теле
-        # Если сервер другой — адаптировать здесь
-        raise NotImplementedError(
-            "Реальный MCP вызов требует настройки endpoint. "
-            "Используйте mock до получения токена."
-        )
+    async def _call_tool(self, tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Вызвать инструмент MCP через HTTP POST /tools/{tool_name}."""
+        body = {"params": params}
+        if self._subaccount_id:
+            body["subaccount_id"] = self._subaccount_id
 
-    # ── get_payments_list ──────────────────────────────────────────
+        resp = await self._client.post(f"/tools/{tool_name}", json=body)
+        resp.raise_for_status()
+        return resp.json()
 
     async def get_payments_list(
         self,
@@ -59,12 +55,8 @@ class YooKassaMCPAdapter(MCPAdapter):
             params["subaccount_id"] = self._subaccount_id
         return await self._call_tool("get_payments_list", params)
 
-    # ── get_payment ────────────────────────────────────────────────
-
     async def get_payment(self, payment_id: str) -> dict[str, Any]:
         return await self._call_tool("get_payment", {"payment_id": payment_id})
-
-    # ── create_invoice ─────────────────────────────────────────────
 
     async def create_invoice(
         self,
@@ -85,12 +77,8 @@ class YooKassaMCPAdapter(MCPAdapter):
             params["subaccount_id"] = self._subaccount_id
         return await self._call_tool("create_invoice", params)
 
-    # ── get_invoice ────────────────────────────────────────────────
-
     async def get_invoice(self, invoice_id: str) -> dict[str, Any]:
         return await self._call_tool("get_invoice", {"invoice_id": invoice_id})
-
-    # ── create_refund (hackathon only) ─────────────────────────────
 
     async def create_refund(
         self,
@@ -107,8 +95,6 @@ class YooKassaMCPAdapter(MCPAdapter):
         if self._subaccount_id:
             params["subaccount_id"] = self._subaccount_id
         return await self._call_tool("create_refund", params)
-
-    # ── get_refund ─────────────────────────────────────────────────
 
     async def get_refund(self, refund_id: str) -> dict[str, Any]:
         return await self._call_tool("get_refund", {"refund_id": refund_id})

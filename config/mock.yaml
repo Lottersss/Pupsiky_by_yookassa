@@ -1,7 +1,7 @@
-# Пример конфига для mock-режима
+# Конфиг для тестового магазина
 name: "Тестовый магазин"
-token: "test-token-mock"
-mcp_mode: "mock"
+token: "AAEACOh1AEOdBwAAAaI2N2kpSYi3vuL3oawp-nvLa0ZgGuLv4bUS6rkvixD8Ux1U0lADfxQsdI5Yax8MaLEMgLlB"
+mcp_mode: "production"
 
 catalog:
   - name: "Базовый"
