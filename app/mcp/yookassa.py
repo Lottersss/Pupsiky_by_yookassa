@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -11,7 +12,7 @@ from app.mcp.adapter import MCPAdapter
 
 logger = logging.getLogger(__name__)
 
-MCP_BASE_URL = "https://mcp-hack.yookassa.ru/mcp"
+MCP_BASE_URL = "https://mcp.yookassa.ru/hackathon"
 
 
 class YooKassaMCPAdapter(MCPAdapter):
@@ -28,7 +29,6 @@ class YooKassaMCPAdapter(MCPAdapter):
         )
 
     async def _call_tool(self, tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
-        """Вызвать инструмент MCP через HTTP POST /tools/{tool_name}."""
         body = {"params": params}
         if self._subaccount_id:
             body["subaccount_id"] = self._subaccount_id
@@ -46,17 +46,15 @@ class YooKassaMCPAdapter(MCPAdapter):
     ) -> dict[str, Any]:
         params: dict[str, Any] = {"limit": limit}
         if date_from:
-            params["date_from"] = date_from
+            params["created_at_gte"] = date_from
         if date_to:
-            params["date_to"] = date_to
+            params["created_at_lte"] = date_to
         if status:
             params["status"] = status
-        if self._subaccount_id:
-            params["subaccount_id"] = self._subaccount_id
-        return await self._call_tool("get_payments_list", params)
+        return await self._call_tool("get_payments", params)
 
     async def get_payment(self, payment_id: str) -> dict[str, Any]:
-        return await self._call_tool("get_payment", {"payment_id": payment_id})
+        return await self._call_tool("get_payment", {"id": payment_id})
 
     async def create_invoice(
         self,
@@ -69,16 +67,15 @@ class YooKassaMCPAdapter(MCPAdapter):
         params: dict[str, Any] = {
             "amount": {"value": str(amount), "currency": currency},
             "description": description,
-            "capture": capture,
+            "cart": [{"description": description, "price": {"value": str(amount), "currency": currency}, "quantity": 1}],
+            "expires_at": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         }
         if metadata:
             params["metadata"] = metadata
-        if self._subaccount_id:
-            params["subaccount_id"] = self._subaccount_id
         return await self._call_tool("create_invoice", params)
 
     async def get_invoice(self, invoice_id: str) -> dict[str, Any]:
-        return await self._call_tool("get_invoice", {"invoice_id": invoice_id})
+        return await self._call_tool("get_invoice", {"id": invoice_id})
 
     async def create_refund(
         self,
@@ -92,9 +89,7 @@ class YooKassaMCPAdapter(MCPAdapter):
             "amount": {"value": str(amount), "currency": currency},
             "description": description,
         }
-        if self._subaccount_id:
-            params["subaccount_id"] = self._subaccount_id
         return await self._call_tool("create_refund", params)
 
     async def get_refund(self, refund_id: str) -> dict[str, Any]:
-        return await self._call_tool("get_refund", {"refund_id": refund_id})
+        return await self._call_tool("get_refund", {"id": refund_id})
